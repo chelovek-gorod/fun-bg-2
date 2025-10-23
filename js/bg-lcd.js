@@ -12,51 +12,74 @@ canvas.style.backgroundColor = '#1c242b'
 
 ////////////////////////////////////
 
-const COLOR = 0x00fe90
+let sizeIndex = -1
+const SIZES = []
+const SIZES_DATA = {
+    0:  1024,
+    2:  512,
+    4:  256,
+    6:  128,
+    8:  64,
+    10: 32,
+    12: 16,
+    14: 8,
+    16: 4,
+    17: 2,
+    20: 1
+}
+for (const [size, count] of Object.entries(SIZES_DATA)) {
+    for (let i = 0; i < count; i++) {
+        SIZES.push(Number(size))
+    }
+}
+// Эффективное перемешивание Fisher-Yates
+function shuffleArray(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        const temp = array[i]
+        array[i] = array[j]
+        array[j] = temp
+    }
+    return array
+}
+// Перемешиваем массив
+shuffleArray(SIZES)
+
 const MIN_SIZE = 2
-const MAX_SIZE = 16
-const MIN_ALPHA = 0.25
-const MAX_ALPHA = 1.0
-const ALPHA_STEPS = 1000
-const ALPHA_MIN_SPEED = 0.0003
-const ALPHA_MAX_SPEED = 0.0006
+const MAX_SIZE = 20
+const BRIGHTNESS_STEPS = 1000
+const BRIGHTNESS_MIN_SPEED = 0.0002
+const BRIGHTNESS_MAX_SPEED = 0.0004
+const CHANCE_LOW_BRIGHTNESS = 0.999
 
-const EMPTY_CHANCE = 0.5
-const SIZE_DISTRIBUTION = 4.0 // чем больше, тем чаще маленькие размеры
+const CEIL_SIZE = MAX_SIZE + 4
 
-const CEIL_SIZE = MAX_SIZE + 6
+const darkColor = [34, 48, 69]; // #223045 - самый тусклый
+const brightColor = [0, 254, 144] // #00fe90 - самый яркий
 
-const bgColor = [28, 36, 43]
-const fgColor = [0, 254, 144]
+const colorPalette = new Array(BRIGHTNESS_STEPS)
 
-const ALPHA_RANGE = MAX_ALPHA - MIN_ALPHA
-const ALPHA_STEP = ALPHA_RANGE / (ALPHA_STEPS - 1)
-const INV_ALPHA_STEP = 1 / ALPHA_STEP
-
-const colorPalette = new Array(ALPHA_STEPS)
-
-for (let i = 0; i < ALPHA_STEPS; i++) {
-    const alpha = MIN_ALPHA + i * ALPHA_STEP
-    const invAlpha = 1 - alpha
+for (let i = 0; i < BRIGHTNESS_STEPS; i++) {
+    const brightness = i / (BRIGHTNESS_STEPS - 1) // от 0 до 1
     
-    const r = Math.round(bgColor[0] * invAlpha + fgColor[0] * alpha)
-    const g = Math.round(bgColor[1] * invAlpha + fgColor[1] * alpha)
-    const b = Math.round(bgColor[2] * invAlpha + fgColor[2] * alpha)
+    const r = Math.round(darkColor[0] + (brightColor[0] - darkColor[0]) * brightness)
+    const g = Math.round(darkColor[1] + (brightColor[1] - darkColor[1]) * brightness)
+    const b = Math.round(darkColor[2] + (brightColor[2] - darkColor[2]) * brightness)
     
     colorPalette[i] = `rgb(${r},${g},${b})`
 }
 
-function getColorByAlpha(alpha) {
-    const normalizedAlpha = Math.max(MIN_ALPHA, Math.min(MAX_ALPHA, alpha))
-    const index = Math.round((normalizedAlpha - MIN_ALPHA) * INV_ALPHA_STEP)
+function getColorByBrightness(brightness) {
+    const normalizedBrightness = Math.max(0, Math.min(1, brightness))
+    const index = Math.round(normalizedBrightness * (BRIGHTNESS_STEPS - 1))
     return colorPalette[index]
 }
 
 // Оптимизация для группировки по цвету
-const colorBuckets = new Array(ALPHA_STEPS)
+const colorBuckets = new Array(BRIGHTNESS_STEPS)
 
 function initColorBuckets() {
-    for (let i = 0; i < ALPHA_STEPS; i++) {
+    for (let i = 0; i < BRIGHTNESS_STEPS; i++) {
         colorBuckets[i] = []
     }
 }
@@ -66,37 +89,51 @@ function getRandom(min, max) {
 }
 
 class Square {
-    constructor(x, y) {
-        const random = Math.random() ** SIZE_DISTRIBUTION
-        this.size = MIN_SIZE + random * (MAX_SIZE - MIN_SIZE)
+    constructor(x, y, size) {
+        this.size = size
         this.x = x - this.size * 0.5
         this.y = y - this.size * 0.5
-        this.alpha = MIN_ALPHA + Math.random() * (MAX_ALPHA - MIN_ALPHA)
-        this.alphaSpeed = getRandom(ALPHA_MIN_SPEED, ALPHA_MAX_SPEED)
-        this.alphaSpeed *= Math.random() > 0.5 ? 1 : -1 
+        
+        if (Math.random() < CHANCE_LOW_BRIGHTNESS) this.brightness = 0
+        else this.brightness = Math.random() * Math.random()
+        
+        // У всех одинаковая базовая скорость
+        this.brightnessSpeed = getRandom(BRIGHTNESS_MIN_SPEED, BRIGHTNESS_MAX_SPEED)
+        this.brightnessSpeed *= Math.random() > 0.5 ? 1 : -1 
         
         // Инициализация индекса цвета
-        this.colorIndex = Math.round((this.alpha - MIN_ALPHA) * INV_ALPHA_STEP)
-        this.colorIndex = Math.max(0, Math.min(ALPHA_STEPS - 1, this.colorIndex))
+        this.colorIndex = Math.round(this.brightness * (BRIGHTNESS_STEPS - 1))
+        this.colorIndex = Math.max(0, Math.min(BRIGHTNESS_STEPS - 1, this.colorIndex))
     }
     
     update(deltaTime) {
-        // Сохраняем старую альфу для проверки изменений
-        const oldAlpha = this.alpha
-        this.alpha += this.alphaSpeed * deltaTime
-        
-        if (this.alpha <= MIN_ALPHA) {
-            this.alpha = MIN_ALPHA
-            this.alphaSpeed = Math.abs(this.alphaSpeed)
-        } else if (this.alpha >= MAX_ALPHA) {
-            this.alpha = MAX_ALPHA
-            this.alphaSpeed = -Math.abs(this.alphaSpeed)
+        const oldBrightness = this.brightness
+
+        if (this.brightness <= 0) {
+            // Достигли минимума - решаем, начинать ли brighten
+            if (Math.random() < CHANCE_LOW_BRIGHTNESS) {
+                // Останавливаемся на минимуме
+                this.brightness = 0
+                this.brightnessSpeed = 0
+            } else {
+                // Начинаем brighten сразу с новой скоростью
+                this.brightnessSpeed = Math.abs(getRandom(BRIGHTNESS_MIN_SPEED, BRIGHTNESS_MAX_SPEED))
+                this.brightness += this.brightnessSpeed * deltaTime
+            }
+        } else if (this.brightness >= 1) {
+            // Достигли максимума - сразу начинаем тускнеть
+            this.brightness = 1
+            this.brightnessSpeed = -Math.abs(getRandom(BRIGHTNESS_MIN_SPEED, BRIGHTNESS_MAX_SPEED))
+            this.brightness += this.brightnessSpeed * deltaTime
+        } else {
+            // Обычное движение
+            this.brightness += this.brightnessSpeed * deltaTime
         }
         
-        // Обновляем цвет если альфа изменилась
-        if (this.alpha !== oldAlpha) {
-            const newColorIndex = Math.round((this.alpha - MIN_ALPHA) * INV_ALPHA_STEP)
-            const clampedIndex = Math.max(0, Math.min(ALPHA_STEPS - 1, newColorIndex))
+        // Обновляем цвет если яркость изменилась
+        if (this.brightness !== oldBrightness) {
+            const newColorIndex = Math.round(this.brightness * (BRIGHTNESS_STEPS - 1))
+            const clampedIndex = Math.max(0, Math.min(BRIGHTNESS_STEPS - 1, newColorIndex))
             
             if (clampedIndex !== this.colorIndex) {
                 // Удаляем из старого бакета
@@ -129,11 +166,13 @@ function createSquares() {
     for (let row = 0; row < rows; row++) {
         const y = start + row * CEIL_SIZE
         for (let col = 0; col < cols; col++) {
-            if (Math.random() < EMPTY_CHANCE) continue
+            sizeIndex++
+            if (sizeIndex === SIZES.length) sizeIndex = 0
+            const size = SIZES[sizeIndex]
+            if (size === 0) continue
 
             const x = start + col * CEIL_SIZE
-            
-            const square = new Square(x, y)
+            const square = new Square(x, y, size)
             squares.push(square)
             colorBuckets[square.colorIndex].push(square)
         }
@@ -144,7 +183,7 @@ function drawSquares() {
     context.clearRect(0, 0, canvas.width, canvas.height)
     
     // Оптимизированная отрисовка по цветам
-    for (let i = 0; i < ALPHA_STEPS; i++) {
+    for (let i = 0; i < BRIGHTNESS_STEPS; i++) {
         const bucket = colorBuckets[i]
         const bucketLength = bucket.length
         
