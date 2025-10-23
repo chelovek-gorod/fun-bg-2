@@ -24,7 +24,7 @@ const SIZES_DATA = {
     12: 16,
     14: 8,
     16: 4,
-    17: 2,
+    18: 2,
     20: 1
 }
 for (const [size, count] of Object.entries(SIZES_DATA)) {
