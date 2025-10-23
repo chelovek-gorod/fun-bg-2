@@ -8,7 +8,7 @@ canvas.style.top = '0'
 canvas.style.left = '0'
 canvas.style.width = '100vw'
 canvas.style.height = '100vh'
-canvas.style.backgroundColor = '#1c242b'
+canvas.style.backgroundColor = '#1e2a3c'
 
 ////////////////////////////////////
 
@@ -50,12 +50,12 @@ const MAX_SIZE = 20
 const BRIGHTNESS_STEPS = 1000
 const BRIGHTNESS_MIN_SPEED = 0.0002
 const BRIGHTNESS_MAX_SPEED = 0.0004
-const CHANCE_LOW_BRIGHTNESS = 0.999
+const CHANCE_LOW_BRIGHTNESS = 0.9995
 
 const CEIL_SIZE = MAX_SIZE + 4
 
 const darkColor = [34, 48, 69]; // #223045 - самый тусклый
-const brightColor = [0, 254, 144] // #00fe90 - самый яркий
+const brightColor = [74, 222, 128] // #4ade80 - самый яркий
 
 const colorPalette = new Array(BRIGHTNESS_STEPS)
 
